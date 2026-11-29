@@ -1,5 +1,11 @@
 import * as request from 'supertest';
-import { analysisReply, closeTestApp, createTestApp, TestApp } from './helpers';
+import {
+  analysisReply,
+  closeTestApp,
+  createTestApp,
+  feedbackReply,
+  TestApp,
+} from './helpers';
 
 describe('POST /analyze (e2e)', () => {
   let t: TestApp;
@@ -23,6 +29,54 @@ describe('POST /analyze (e2e)', () => {
 
     expect(res.body.sentences[0].words).toHaveLength(2);
     expect(res.body.analysisId).toEqual(expect.any(String));
+  });
+
+  it('문장마다 교정과 설명을 함께 돌려준다', async () => {
+    t.create.mockResolvedValueOnce(
+      analysisReply('他比我很高', ['他', '比', '我', '很', '高']),
+    );
+    t.feedback.mockResolvedValueOnce(
+      feedbackReply([
+        {
+          sentence: '他比我很高',
+          correction: {
+            sentence: '他比我高',
+            reason: '比 뒤에는 很을 쓰지 않아요.',
+          },
+          notes: ['설명'],
+        },
+      ]),
+    );
+
+    const res = await request(t.app.getHttpServer())
+      .post('/analyze/sentence')
+      .set('Authorization', auth)
+      .send({ sentence: '他比我很高' })
+      .expect(200);
+
+    expect(res.body.sentences[0]).toMatchObject({
+      sentence: '他比我很高',
+      translation: '번역',
+      correction: {
+        sentence: '他比我高',
+        reason: '比 뒤에는 很을 쓰지 않아요.',
+      },
+      notes: ['설명'],
+    });
+  });
+
+  it('교정 요청만 실패하면 설명 없이 200이다', async () => {
+    t.create.mockResolvedValueOnce(analysisReply('你好', ['你', '好']));
+    t.feedback.mockRejectedValueOnce(new Error('overloaded'));
+
+    const res = await request(t.app.getHttpServer())
+      .post('/analyze/sentence')
+      .set('Authorization', auth)
+      .send({ sentence: '你好' })
+      .expect(200);
+
+    expect(res.body.sentences[0].notes).toEqual([]);
+    expect(res.body.sentences[0].correction).toBeUndefined();
   });
 
   it('빈 문장은 400이고 AI를 부르지 않는다', async () => {

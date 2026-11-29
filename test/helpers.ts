@@ -11,11 +11,13 @@ import { AppleVerifier } from '../src/auth/social/apple.verifier';
 import { GoogleVerifier } from '../src/auth/social/google.verifier';
 import { KakaoVerifier } from '../src/auth/social/kakao.verifier';
 import { ANTHROPIC_CLIENT } from '../src/constants/llm';
+import { FEEDBACK_TOOL } from '../src/prompts/feedback.prompt';
 import { SttProvider } from '../src/stt/stt.provider';
 
 export interface TestApp {
   app: INestApplication;
   create: jest.Mock;
+  feedback: jest.Mock;
   transcribe: jest.Mock;
   kakao: jest.Mock;
   apple: jest.Mock;
@@ -45,6 +47,11 @@ export async function createTestApp(
 ): Promise<TestApp> {
   Object.assign(process.env, BASE_ENV, env);
   const create = jest.fn();
+  const feedback = jest.fn(() => Promise.resolve(feedbackReply([])));
+  const route = (params: { tools?: { name: string }[] }): unknown =>
+    params.tools?.[0]?.name === FEEDBACK_TOOL.name
+      ? feedback()
+      : create(params);
   const transcribe = jest.fn();
   const kakao = jest.fn();
   const apple = jest.fn();
@@ -56,7 +63,7 @@ export async function createTestApp(
     imports: [AppModule.forRoot()],
   })
     .overrideProvider(ANTHROPIC_CLIENT)
-    .useValue({ messages: { create } })
+    .useValue({ messages: { create: route } })
     .overrideProvider(SttProvider)
     .useValue({ model: 'fake-stt', transcribe })
     .overrideProvider(KakaoVerifier)
@@ -98,6 +105,7 @@ export async function createTestApp(
   return {
     app,
     create,
+    feedback,
     transcribe,
     kakao,
     apple,
@@ -142,6 +150,13 @@ export function analysisReply(sentence: string, words: string[]) {
         },
       },
     ],
+    usage: { input_tokens: 10, output_tokens: 10 },
+  };
+}
+
+export function feedbackReply(sentences: unknown[]) {
+  return {
+    content: [{ type: 'tool_use', input: { sentences } }],
     usage: { input_tokens: 10, output_tokens: 10 },
   };
 }

@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { sentencePinyin } from '../analyze/analyze-result.validator';
 import { AnalysisResultService } from '../analyze/analysis-result.service';
-import type { Syllable } from '../analyze/types/analyze.result';
+import { AnalyzeService } from '../analyze/analyze.service';
+import { comparableText } from '../analyze/llm-output';
+import type {
+  SentenceBreakdown,
+  Syllable,
+} from '../analyze/types/analyze.result';
 import { AppException } from '../common/errors/app.exception';
 import { ErrorCode } from '../constants/error-code';
 import { PAGE_LIMIT_DEFAULT } from '../constants/vocab';
@@ -31,6 +36,7 @@ export class VocabSentenceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly analyses: AnalysisResultService,
+    private readonly analyzer: AnalyzeService,
   ) {}
 
   async list(
@@ -51,9 +57,64 @@ export class VocabSentenceService {
     { analysisId, sentenceIndex }: SaveSentenceRequestDto,
   ): Promise<SaveSentenceResult> {
     const result = await this.analyses.findForUser(userId, analysisId);
-    const sentence = result?.sentences[sentenceIndex];
-    if (!sentence) throw new AppException(ErrorCode.NOT_FOUND);
+    const source = result?.sentences[sentenceIndex];
+    if (!source) throw new AppException(ErrorCode.NOT_FOUND);
 
+    if (!source.correction) {
+      return {
+        ...(await this.insert(userId, analysisId, source)),
+        corrected: false,
+      };
+    }
+
+    const sentence = source.correction.sentence;
+    const existing = await this.findBySentence(userId, sentence);
+    if (existing) {
+      return {
+        item: toSentenceItem(existing),
+        created: false,
+        corrected: true,
+      };
+    }
+    const target = await this.analyzeCorrection(userId, sentence);
+    return {
+      ...(await this.insert(userId, analysisId, target)),
+      corrected: true,
+    };
+  }
+
+  private async analyzeCorrection(
+    userId: string,
+    sentence: string,
+  ): Promise<SentenceBreakdown> {
+    const { sentences } = await this.analyzer.breakdownSentence({
+      sentence,
+      userId,
+    });
+    const words = sentences.flatMap((s) => s.words);
+    const covered = comparableText(words.map((w) => w.text).join(''));
+    if (covered !== comparableText(sentence)) {
+      throw new AppException(ErrorCode.ANALYZE_FAILED);
+    }
+    return {
+      sentence,
+      translation: sentences.map((s) => s.translation).join(' '),
+      words,
+    };
+  }
+
+  private findBySentence(userId: string, sentence: string) {
+    return this.prisma.vocabSentence.findUnique({
+      where: { userId_sentence: { userId, sentence } },
+      include: WITH_WORDS,
+    });
+  }
+
+  private async insert(
+    userId: string,
+    analysisId: string,
+    sentence: SentenceBreakdown,
+  ): Promise<Omit<SaveSentenceResult, 'corrected'>> {
     try {
       const row = await this.prisma.vocabSentence.create({
         data: {
@@ -79,12 +140,8 @@ export class VocabSentenceService {
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
     }
-    const existing = await this.prisma.vocabSentence.findUniqueOrThrow({
-      where: {
-        userId_sentence: { userId, sentence: sentence.sentence },
-      },
-      include: WITH_WORDS,
-    });
+    const existing = await this.findBySentence(userId, sentence.sentence);
+    if (!existing) throw new AppException(ErrorCode.INTERNAL);
     return { item: toSentenceItem(existing), created: false };
   }
 

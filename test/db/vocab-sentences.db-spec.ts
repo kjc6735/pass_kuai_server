@@ -5,6 +5,7 @@ import {
   analysisReply,
   closeTestApp,
   createTestApp,
+  feedbackReply,
   TestApp,
 } from '../helpers';
 import { testDatabaseUrl } from './test-db-url';
@@ -132,6 +133,77 @@ describe('POST /vocab/sentences', () => {
     expect(b.body.item.words).toHaveLength(2);
     expect(await prisma.vocabSentence.count()).toBe(1);
     expect(await prisma.vocabSentenceWord.count()).toBe(2);
+  });
+
+  describe('교정이 있는 문장', () => {
+    async function analyzeWithCorrection(u: User) {
+      t.feedback.mockResolvedValueOnce(
+        feedbackReply([
+          {
+            sentence: '我吃饭',
+            correction: { sentence: '我吃饭了', reason: '이유' },
+            notes: [],
+          },
+        ]),
+      );
+      return analyze(u, '我吃饭', ['我', '吃饭']);
+    }
+
+    it('고친 문장을 다시 분석해 저장한다 (원문에 없던 글자도 들어간다)', async () => {
+      const u = await login('k-1');
+      const analysisId = await analyzeWithCorrection(u);
+      t.create.mockResolvedValueOnce(
+        analysisReply('我吃饭了', ['我', '吃饭', '了']),
+      );
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+
+      expect(res.body).toMatchObject({ created: true, corrected: true });
+      expect(res.body.item.sentence).toBe('我吃饭了');
+      expect(res.body.item.words.map((w: { text: string }) => w.text)).toEqual([
+        '我',
+        '吃饭',
+        '了',
+      ]);
+      expect(t.create.mock.calls.at(-1)[0].messages[0].content).toContain(
+        '我吃饭了',
+      );
+      expect(await prisma.vocabSentence.count()).toBe(1);
+    });
+
+    it('고친 문장이 이미 있으면 다시 분석하지 않는다', async () => {
+      const u = await login('k-1');
+      const analysisId = await analyzeWithCorrection(u);
+      t.create.mockResolvedValueOnce(
+        analysisReply('我吃饭了', ['我', '吃饭', '了']),
+      );
+      await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+      const calls = t.create.mock.calls.length;
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(200);
+
+      expect(res.body).toMatchObject({ created: false, corrected: true });
+      expect(t.create.mock.calls.length).toBe(calls);
+    });
+
+    it('고친 문장 분석에서 글자가 계속 빠지면 저장하지 않는다', async () => {
+      const u = await login('k-1');
+      const analysisId = await analyzeWithCorrection(u);
+      t.create.mockResolvedValue(analysisReply('我吃饭了', ['我']));
+
+      await save(u, { analysisId, sentenceIndex: 0 }).expect(422);
+      expect(await prisma.vocabSentence.count()).toBe(0);
+    });
+
+    it('교정이 없으면 원문을 그대로 저장한다', async () => {
+      const u = await login('k-1');
+      const analysisId = await analyze(u, '你好', ['你', '好']);
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+
+      expect(res.body).toMatchObject({ created: true, corrected: false });
+      expect(t.create).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('남의 분석 결과나 없는 문장 위치는 404', async () => {

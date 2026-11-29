@@ -8,6 +8,9 @@ export const MAX_LOGGED_ISSUES = 10;
 export const ANALYZE_RESULT_LIMITS = {
   sentence: MAX_SENTENCE_LENGTH,
   translation: 4000,
+  correctionReason: 500,
+  notesPerSentence: 5,
+  note: 500,
   sentencePinyin: 8000,
   wordText: 50,
   wordPinyin: 200,

@@ -5,7 +5,7 @@ import { UsageService } from '../usage/usage.service';
 import { hasKnownPrice, LlmTokenUsage, llmCostUsd } from './pricing';
 import { ANTHROPIC_CLIENT } from '../constants/llm';
 
-export type LlmOperation = 'analyze' | 'lookup';
+export type LlmOperation = 'analyze' | 'feedback' | 'lookup';
 
 export type LlmOutcome = 'ok' | 'truncated' | 'refusal' | 'error';
 
