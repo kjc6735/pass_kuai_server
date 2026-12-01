@@ -1,4 +1,4 @@
-import * as request from 'supertest';
+import request from 'supertest';
 import { closeTestApp, createTestApp, TestApp } from './helpers';
 
 const AUDIO = Buffer.from('fake-m4a-bytes');

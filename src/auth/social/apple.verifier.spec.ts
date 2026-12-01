@@ -77,6 +77,25 @@ describe('AppleVerifier', () => {
     });
   });
 
+  it('앱 토큰용 secret이 등록된 JwtService로도 client_secret을 ES256으로 서명한다', async () => {
+    fetchMock.mockResolvedValueOnce(appleReply());
+    const appJwt = new JwtService({ secret: 'app-access-token-secret' });
+    await new AppleVerifier(testConfig(env), appJwt).verify({
+      token: 'id',
+      authorizationCode: 'code-1',
+    });
+
+    const form = new URLSearchParams(
+      fetchMock.mock.calls[0][1].body as URLSearchParams,
+    );
+    await expect(
+      jwt.verifyAsync(form.get('client_secret')!, {
+        publicKey: ec.publicKey,
+        algorithms: ['ES256'],
+      }),
+    ).resolves.toMatchObject({ iss: 'TEAM123', sub: BUNDLE });
+  });
+
   it('authorizationCode가 없으면 400이고 Apple을 부르지 않는다', async () => {
     expect(await codeOf(verifier().verify({ token: 'id' }))).toBe(
       'INVALID_INPUT',

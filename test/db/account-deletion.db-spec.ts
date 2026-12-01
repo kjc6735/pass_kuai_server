@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AccountService } from '../../src/auth/account.service';
 import { AppException } from '../../src/common/errors/app.exception';
 import { PrismaClient } from '../../src/generated/prisma/client';

@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AnalysisResultService } from '../../src/analyze/analysis-result.service';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import {

@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as request from 'supertest';
+import request from 'supertest';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import {
   analysisReply,
@@ -203,6 +203,53 @@ describe('POST /vocab/sentences', () => {
 
       expect(res.body).toMatchObject({ created: true, corrected: false });
       expect(t.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('설명(notes)', () => {
+    it('분석 결과의 설명을 함께 저장하고 목록에도 준다', async () => {
+      const u = await login('k-1');
+      t.feedback.mockResolvedValueOnce(
+        feedbackReply([{ sentence: '你好', notes: ['첫 설명', '둘째 설명'] }]),
+      );
+      const analysisId = await analyze(u, '你好', ['你', '好']);
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+
+      expect(res.body.item.notes).toEqual(['첫 설명', '둘째 설명']);
+      const listed = await list(u).expect(200);
+      expect(listed.body.items[0].notes).toEqual(['첫 설명', '둘째 설명']);
+    });
+
+    it('고친 문장으로 저장해도 설명을 그대로 담는다', async () => {
+      const u = await login('k-1');
+      t.feedback.mockResolvedValueOnce(
+        feedbackReply([
+          {
+            sentence: '我吃饭',
+            correction: { sentence: '我吃饭了', reason: '이유' },
+            notes: ['고친 문장 설명'],
+          },
+        ]),
+      );
+      const analysisId = await analyze(u, '我吃饭', ['我', '吃饭']);
+      t.create.mockResolvedValueOnce(
+        analysisReply('我吃饭了', ['我', '吃饭', '了']),
+      );
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+
+      expect(res.body.item.sentence).toBe('我吃饭了');
+      expect(res.body.item.notes).toEqual(['고친 문장 설명']);
+    });
+
+    it('설명이 없으면 빈 배열', async () => {
+      const u = await login('k-1');
+      const analysisId = await analyze(u, '你好', ['你', '好']);
+
+      const res = await save(u, { analysisId, sentenceIndex: 0 }).expect(201);
+
+      expect(res.body.item.notes).toEqual([]);
     });
   });
 
