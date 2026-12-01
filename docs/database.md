@@ -161,6 +161,7 @@ daily_cost                (서버 전체 하루 비용 상한)
 | `sentence` | varchar(1000) | |
 | `translation` | varchar(4000) | |
 | `pinyin` | varchar(8000) | 단어 병음을 공백으로 이은 것 |
+| `notes` | varchar(500)[] default `{}` | 저장할 때 분석 결과의 설명(notes). 고친 문장으로 저장해도 같은 설명을 씀(설명은 고친 문장 기준으로 만듦) |
 | `source_analysis_id` | uuid NULL FK → analysis_results, SET NULL | 3.2와 같음 |
 | `card_srs_level` | smallint default 0 | 문장 카드(알았어요/몰랐어요) |
 | `card_next_review_at` | timestamptz NULL | |

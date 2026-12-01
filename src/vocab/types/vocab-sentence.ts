@@ -14,6 +14,7 @@ export interface VocabSentenceItem {
   sentence: string;
   translation: string;
   pinyin: string;
+  notes: string[];
   words: SentenceWordItem[];
   cardSuspended: boolean;
   dictationSuspended: boolean;

@@ -835,12 +835,16 @@ components:
           items: { $ref: '#/components/schemas/Syllable' }
     VocabSentenceDto:
       type: object
-      required: [id, sentence, translation, pinyin, words, cardSuspended, dictationSuspended, savedAt]
+      required: [id, sentence, translation, pinyin, notes, words, cardSuspended, dictationSuspended, savedAt]
       properties:
         id: { type: integer, format: int64, example: 31 }
         sentence: { type: string, example: 我想喝一杯咖啡。 }
         translation: { type: string, example: 커피 한 잔 마시고 싶어요. }
         pinyin: { type: string, description: 단어 병음을 공백으로 이은 것, example: wǒ xiǎng hē yì bēi kāfēi }
+        notes:
+          type: array
+          description: 저장할 때 분석 결과에 있던 설명. 고친 문장으로 저장했으면 고친 문장 기준 설명
+          items: { type: string }
         words:
           type: array
           description: 문장 속 단어, 순서대로 (문장 카드 "단어 보기"와 뒷면)
