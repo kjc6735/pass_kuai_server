@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { sentencePinyin } from '../analyze/analyze-result.validator';
 import { AnalysisResultService } from '../analyze/analysis-result.service';
+import { sentencePinyin } from '../analyze/analyze-result.validator';
 import { AnalyzeService } from '../analyze/analyze.service';
 import { comparableText } from '../analyze/llm-output';
 import type {
@@ -24,6 +24,8 @@ import {
   VocabSentenceItem,
   VocabSentenceList,
 } from './types/vocab-sentence';
+
+type SentenceToSave = SentenceBreakdown & { notes: string[] };
 
 export const WITH_WORDS = {
   words: { orderBy: { position: 'asc' } },
@@ -78,7 +80,10 @@ export class VocabSentenceService {
     }
     const target = await this.analyzeCorrection(userId, sentence);
     return {
-      ...(await this.insert(userId, analysisId, target)),
+      ...(await this.insert(userId, analysisId, {
+        ...target,
+        notes: source.notes,
+      })),
       corrected: true,
     };
   }
@@ -113,7 +118,7 @@ export class VocabSentenceService {
   private async insert(
     userId: string,
     analysisId: string,
-    sentence: SentenceBreakdown,
+    sentence: SentenceToSave,
   ): Promise<Omit<SaveSentenceResult, 'corrected'>> {
     try {
       const row = await this.prisma.vocabSentence.create({
@@ -122,6 +127,7 @@ export class VocabSentenceService {
           sentence: sentence.sentence,
           translation: sentence.translation,
           pinyin: sentencePinyin(sentence.words),
+          notes: sentence.notes,
           sourceAnalysisId: analysisId,
           words: {
             create: sentence.words.map((w, position) => ({
@@ -159,6 +165,7 @@ export function toSentenceItem(row: SentenceRow): VocabSentenceItem {
     sentence: row.sentence,
     translation: row.translation,
     pinyin: row.pinyin,
+    notes: row.notes,
     words: row.words.map((w) => ({
       position: w.position,
       text: w.word,

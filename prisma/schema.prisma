@@ -114,6 +114,7 @@ model VocabSentence {
   sentence             String    @db.VarChar(1000)
   translation          String    @db.VarChar(4000)
   pinyin               String    @db.VarChar(8000)
+  notes                String[]  @default([]) @db.VarChar(500)
   sourceAnalysisId     String?   @map("source_analysis_id") @db.Uuid
   cardSrsLevel         Int       @default(0) @map("card_srs_level") @db.SmallInt
   cardNextReviewAt     DateTime? @map("card_next_review_at") @db.Timestamptz(3)
