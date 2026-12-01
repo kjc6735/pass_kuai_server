@@ -1,5 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AppException } from '../src/common/errors/app.exception';
 import { analysisReply, closeTestApp, createTestApp, TestApp } from './helpers';
 

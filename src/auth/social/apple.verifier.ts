@@ -126,7 +126,7 @@ export class AppleVerifier implements SocialVerifier {
     return this.jwt.signAsync(
       {},
       {
-        privateKey: this.privateKey,
+        secret: this.privateKey,
         algorithm: 'ES256',
         keyid: this.keyId,
         issuer: this.teamId,
