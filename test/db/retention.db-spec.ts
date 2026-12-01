@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomBytes, randomUUID } from 'node:crypto';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AnalysisResultService } from '../../src/analyze/analysis-result.service';
 import { AuthService } from '../../src/auth/auth.service';
 import { Prisma, PrismaClient } from '../../src/generated/prisma/client';

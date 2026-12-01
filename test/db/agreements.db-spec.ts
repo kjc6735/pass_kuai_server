@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AgreementService } from '../../src/agreement/agreement.service';
 import { AGREEMENT_VERSIONS } from '../../src/constants/agreement';
 import { PrismaClient } from '../../src/generated/prisma/client';
