@@ -7,6 +7,7 @@ import { LlmService } from '../llm/llm.service';
 import { MetricsService } from '../metrics/metrics.service';
 import { UsageService } from '../usage/usage.service';
 import { AnalysisResultService } from './analysis-result.service';
+import { FEEDBACK_TOOL } from '../prompts/feedback.prompt';
 import { AnalyzeService, INVALID_RESULT_MESSAGES } from './analyze.service';
 
 function toolReply(sentence: string, wordTexts: string[]) {
@@ -38,14 +39,27 @@ function toolReply(sentence: string, wordTexts: string[]) {
   };
 }
 
+function feedbackReply(sentences: unknown[]) {
+  return {
+    content: [{ type: 'tool_use', input: { sentences } }],
+    usage: { input_tokens: 100, output_tokens: 50 },
+  };
+}
+
 describe('AnalyzeService', () => {
   let service: AnalyzeService;
   let usage: UsageService;
   const create = jest.fn();
+  const feedback = jest.fn();
   const save = jest.fn();
+  const route = (params: { tools?: { name: string }[] }): unknown =>
+    params.tools?.[0]?.name === FEEDBACK_TOOL.name
+      ? feedback(params)
+      : create(params);
 
   beforeEach(async () => {
     create.mockReset();
+    feedback.mockReset().mockResolvedValue(feedbackReply([]));
     save.mockReset().mockResolvedValue('analysis-1');
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -57,7 +71,10 @@ describe('AnalyzeService', () => {
           useFactory: () =>
             new UsageService(testConfig({ DAILY_BUDGET_USD: '1' })),
         },
-        { provide: ANTHROPIC_CLIENT, useValue: { messages: { create } } },
+        {
+          provide: ANTHROPIC_CLIENT,
+          useValue: { messages: { create: route } },
+        },
         { provide: AnalysisResultService, useValue: { save } },
       ],
     }).compile();
@@ -139,13 +156,13 @@ describe('AnalyzeService', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('호출한 만큼 비용이 쌓인다 (Haiku: 입력 100, 출력 200 토큰)', async () => {
+  it('분석(Haiku)과 교정(Sonnet) 비용이 함께 쌓인다', async () => {
     create.mockResolvedValueOnce(toolReply('你好', ['你', '好']));
 
     await service.analyzeSentence({ sentence: '你好', userId: 'user-1' });
 
     expect(usage.todaySpentUsd).toBeCloseTo(
-      (100 * 1 + 200 * 5) / 1_000_000,
+      (100 * 1 + 200 * 5 + 100 * 3 + 50 * 15) / 1_000_000,
       10,
     );
   });
@@ -226,6 +243,104 @@ describe('AnalyzeService', () => {
       });
 
       expect(result.sentences[0].translation).toBe('안녕');
+    });
+  });
+
+  describe('교정과 설명', () => {
+    it('분석과 함께 요청해 문장에 붙여 돌려주고 저장한다', async () => {
+      create.mockResolvedValueOnce(
+        toolReply('我没去了', ['我', '没', '去', '了']),
+      );
+      feedback.mockResolvedValueOnce(
+        feedbackReply([
+          {
+            sentence: '我没去了',
+            correction: {
+              sentence: '我没去',
+              reason: '没 뒤에는 了를 쓰지 않아요.',
+            },
+            notes: ["'没有去'라고도 해요."],
+          },
+        ]),
+      );
+
+      const result = await service.analyzeSentence({
+        sentence: '我没去了',
+        userId: 'user-1',
+      });
+
+      const expected = {
+        correction: {
+          sentence: '我没去',
+          reason: '没 뒤에는 了를 쓰지 않아요.',
+        },
+        notes: ["'没有去'라고도 해요."],
+      };
+      expect(feedback).toHaveBeenCalledTimes(1);
+      expect(feedback.mock.calls[0][0].messages[0].content).toContain(
+        '我没去了',
+      );
+      expect(result.sentences[0]).toMatchObject(expected);
+      expect(save.mock.calls[0][2].sentences[0]).toMatchObject(expected);
+    });
+
+    it('분석을 다시 요청해도 교정은 한 번만 요청한다', async () => {
+      create
+        .mockResolvedValueOnce(toolReply('我想喝咖啡。', ['我', '咖啡']))
+        .mockResolvedValueOnce(
+          toolReply('我想喝咖啡。', ['我', '想', '喝', '咖啡']),
+        );
+
+      await service.analyzeSentence({
+        sentence: '我想喝咖啡。',
+        userId: 'user-1',
+      });
+
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(feedback).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['요청이 실패하면', () => feedback.mockRejectedValueOnce(new Error('x'))],
+      [
+        '결과가 잘렸으면',
+        () =>
+          feedback.mockResolvedValueOnce({
+            ...feedbackReply([{ sentence: '你好', notes: ['설명'] }]),
+            stop_reason: 'max_tokens',
+          }),
+      ],
+      [
+        '형식이 틀리면',
+        () =>
+          feedback.mockResolvedValueOnce(
+            feedbackReply([{ sentence: '你好', notes: '설명' }]),
+          ),
+      ],
+    ])('%s 설명 없이 분석 결과만 돌려준다', async (_, arrange) => {
+      arrange();
+      create.mockResolvedValueOnce(toolReply('你好', ['你', '好']));
+
+      const result = await service.analyzeSentence({
+        sentence: '你好',
+        userId: 'user-1',
+      });
+
+      expect(result.sentences[0].notes).toEqual([]);
+      expect(result.sentences[0]).not.toHaveProperty('correction');
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('분석이 실패하면 교정 결과가 있어도 실패한다', async () => {
+      create.mockResolvedValueOnce({
+        ...toolReply('你好', ['你', '好']),
+        stop_reason: 'max_tokens',
+      });
+
+      await expect(
+        service.analyzeSentence({ sentence: '你好', userId: 'user-1' }),
+      ).rejects.toMatchObject({ code: 'TEXT_TOO_LONG' });
+      expect(save).not.toHaveBeenCalled();
     });
   });
 

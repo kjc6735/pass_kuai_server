@@ -28,4 +28,5 @@ export interface VocabSentenceList {
 export interface SaveSentenceResult {
   item: VocabSentenceItem;
   created: boolean;
+  corrected: boolean;
 }

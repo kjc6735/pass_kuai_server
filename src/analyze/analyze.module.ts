@@ -6,6 +6,6 @@ import { AnalyzeService } from './analyze.service';
 @Module({
   controllers: [AnalyzeController],
   providers: [AnalyzeService, AnalysisResultService],
-  exports: [AnalysisResultService],
+  exports: [AnalyzeService, AnalysisResultService],
 })
 export class AnalyzeModule {}

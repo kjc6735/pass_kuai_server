@@ -6,6 +6,8 @@ import { ErrorCode } from '../constants/error-code';
 import {
   ANALYZE_MAX_TOKENS,
   ANALYZE_MODEL,
+  FEEDBACK_MAX_TOKENS,
+  FEEDBACK_MODEL,
   LOOKUP_MAX_TOKENS,
   LOOKUP_MODEL,
 } from '../constants/llm';
@@ -17,14 +19,22 @@ import {
   LOOKUP_EXAMPLES,
   LOOKUP_SYSTEM_PROMPT,
 } from '../prompts/analyze.prompt';
-import { AnalysisResultService } from './analysis-result.service';
 import {
-  AnalyzeResultIssueKind,
-  validateAnalyzeResult,
-} from './analyze-result.validator';
-import { AnalyzeResult, AnalyzeSentenceResponse } from './types/analyze.result';
+  FEEDBACK_SYSTEM_PROMPT,
+  FEEDBACK_TOOL,
+} from '../prompts/feedback.prompt';
+import { AnalysisResultService } from './analysis-result.service';
+import { validateAnalyzeResult } from './analyze-result.validator';
+import { attachFeedback } from './attach-feedback';
+import { validateFeedbackResult } from './feedback-result.validator';
+import { comparableText, LlmOutputIssueKind } from './llm-output';
+import {
+  AnalyzeSentenceResponse,
+  BreakdownResult,
+  FeedbackResult,
+} from './types/analyze.result';
 
-export const INVALID_RESULT_MESSAGES: Record<AnalyzeResultIssueKind, string> = {
+export const INVALID_RESULT_MESSAGES: Record<LlmOutputIssueKind, string> = {
   tooLong:
     '분석 결과가 너무 길어 처리하지 못했어요. 문장을 나눠서 다시 시도해 주세요.',
   malformed: '분석 결과를 제대로 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
@@ -51,17 +61,31 @@ export class AnalyzeService {
     sentence: string;
     userId: string;
   }): Promise<AnalyzeSentenceResponse> {
-    const result = await this.analyze(sentence, userId);
+    const [breakdown, feedback] = await Promise.all([
+      this.analyze(sentence, userId),
+      this.requestFeedback(sentence, userId),
+    ]);
+    const result = attachFeedback(breakdown, feedback);
     const analysisId = await this.results.save(userId, sentence, result);
     return { analysisId, ...result };
+  }
+
+  async breakdownSentence({
+    sentence,
+    userId,
+  }: {
+    sentence: string;
+    userId: string;
+  }): Promise<BreakdownResult> {
+    return this.analyze(sentence, userId);
   }
 
   private async analyze(
     sentence: string,
     userId: string,
-  ): Promise<AnalyzeResult> {
+  ): Promise<BreakdownResult> {
     let feedback = '';
-    let lastResult: AnalyzeResult | null = null;
+    let lastResult: BreakdownResult | null = null;
 
     for (let attempt = 1; attempt <= MAX_ANALYZE_ATTEMPTS; attempt++) {
       const result = await this.requestAnalysis(
@@ -98,7 +122,7 @@ export class AnalyzeService {
     feedback: string,
     attempt: number,
     userId: string,
-  ): Promise<AnalyzeResult> {
+  ): Promise<BreakdownResult> {
     const message = await this.llm.createMessage(
       'analyze',
       {
@@ -154,16 +178,64 @@ export class AnalyzeService {
     return validation.value;
   }
 
-  private normalize(text: string): string {
-    return (text ?? '').replace(/[\s\p{P}\p{S}]/gu, '');
+  private async requestFeedback(
+    sentence: string,
+    userId: string,
+  ): Promise<FeedbackResult | null> {
+    try {
+      const message = await this.llm.createMessage(
+        'feedback',
+        {
+          model: FEEDBACK_MODEL,
+          max_tokens: FEEDBACK_MAX_TOKENS,
+          system: cachedSystem(FEEDBACK_SYSTEM_PROMPT),
+          tools: [FEEDBACK_TOOL],
+          tool_choice: { type: 'tool', name: FEEDBACK_TOOL.name },
+          messages: [
+            {
+              role: 'user',
+              content: `다음 중국어를 검토해줘: "${sentence}"`,
+            },
+          ],
+        },
+        { userId },
+      );
+      if (message.stop_reason === 'max_tokens') {
+        this.logger.warn(
+          `feedback truncated message=${message.id} user=${userId}`,
+        );
+        return null;
+      }
+      const toolUse = message.content.find(
+        (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use',
+      );
+      const validation = validateFeedbackResult(toolUse?.input);
+      if (!validation.ok) {
+        const shown = validation.issues
+          .slice(0, MAX_LOGGED_ISSUES)
+          .map((i) => `${i.path}:${i.constraint}`)
+          .join(', ');
+        this.logger.warn(
+          `invalid feedback result kind=${validation.kind} message=${message.id} ` +
+            `user=${userId} [${shown}]`,
+        );
+        return null;
+      }
+      return validation.value;
+    } catch (err) {
+      this.logger.warn(
+        `feedback failed user=${userId} error=${err instanceof Error ? err.name : 'unknown'}`,
+      );
+      return null;
+    }
   }
 
-  private findCoverageIssues(result: AnalyzeResult): string[] {
+  private findCoverageIssues(result: BreakdownResult): string[] {
     const issues: string[] = [];
 
     for (const s of result.sentences) {
-      const expected = this.normalize(s.sentence);
-      const actual = this.normalize(s.words.map((w) => w.text).join(''));
+      const expected = comparableText(s.sentence);
+      const actual = comparableText(s.words.map((w) => w.text).join(''));
 
       if (expected === actual) continue;
 

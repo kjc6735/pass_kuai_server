@@ -294,6 +294,8 @@ paths:
       summary: 문장 저장 (2 문장 상세)
       description: |
         같은 원문은 한 번만 저장돼요(처음 번역 유지). 저장하면 문장 카드 복습 상태가 생기고 받아쓰기 대상이 돼요.
+        분석 결과에 교정(correction)이 있으면 틀린 원문 대신 고친 문장을 다시 분석해 저장해요(몇 초 걸려요). 고친 문장이 이미 있으면 다시 분석하지 않아요.
+        고친 문장 분석이 실패하면 422이고 아무것도 저장하지 않아요.
       requestBody:
         required: true
         content:
@@ -694,12 +696,31 @@ components:
         syllables:
           type: array
           items: { $ref: '#/components/schemas/Syllable' }
+    SentenceCorrectionDto:
+      type: object
+      required: [sentence, reason]
+      properties:
+        sentence: { type: string, description: 바르게 고친 문장, example: 我没去。 }
+        reason: { type: string, description: 무엇이 왜 틀렸는지, example: 没 뒤에는 완료를 나타내는 了를 쓰지 않아요. }
+        syllables:
+          type: array
+          description: 고친 문장의 글자별 병음·성조(문장부호 제외). 글자가 고친 문장과 안 맞으면 빠짐
+          items: { $ref: '#/components/schemas/Syllable' }
     SentenceAnalysisDto:
       type: object
-      required: [sentence, translation, words]
+      required: [sentence, translation, notes, words]
       properties:
-        sentence: { type: string, example: 我想喝一杯咖啡。 }
-        translation: { type: string, example: 커피 한 잔 마시고 싶어요. }
+        sentence: { type: string, description: 입력한 원문 그대로, example: 我想喝一杯咖啡。 }
+        translation: { type: string, description: 말하려던 뜻으로 번역, example: 커피 한 잔 마시고 싶어요. }
+        correction:
+          allOf: [{ $ref: '#/components/schemas/SentenceCorrectionDto' }]
+          description: 문장이 틀렸거나 원어민이 쓰지 않는 표현일 때만 있음. 문장부호·간체/번체 차이는 교정하지 않음. 교정은 별도 모델이 문장을 나누므로 고친 문장이 뒤 문장까지 묶을 수 있음
+        notes:
+          type: array
+          maxItems: 5
+          description: 어색한 부분, 더 자주 쓰는 표현, 문법 포인트 설명. 없거나 교정 요청이 실패하면 빈 배열
+          items: { type: string }
+          example: ["가게에서 주문할 때는 '来杯咖啡'(lái bēi kāfēi)라고 많이 해요."]
         words:
           type: array
           items: { $ref: '#/components/schemas/AnalyzedWordDto' }
@@ -843,10 +864,11 @@ components:
         sentenceIndex: { type: integer, minimum: 0 }
     SaveSentenceResponseDto:
       type: object
-      required: [item, created]
+      required: [item, created, corrected]
       properties:
         item: { $ref: '#/components/schemas/VocabSentenceDto' }
         created: { type: boolean }
+        corrected: { type: boolean, description: 고친 문장으로 저장했으면 true }
 
     # ---------- review ----------
     AgreementType:

@@ -2,6 +2,8 @@ export const ANTHROPIC_CLIENT = 'ANTHROPIC_CLIENT';
 
 export const ANALYZE_MODEL = 'claude-haiku-4-5-20251001';
 export const ANALYZE_MAX_TOKENS = 4096;
+export const FEEDBACK_MODEL = 'claude-sonnet-4-6';
+export const FEEDBACK_MAX_TOKENS = 4096;
 export const LOOKUP_MODEL = 'claude-sonnet-4-6';
 export const LOOKUP_MAX_TOKENS = 512;
 
