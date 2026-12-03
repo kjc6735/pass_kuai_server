@@ -16,10 +16,7 @@ services:
       server:
         condition: service_healthy
     logging: &logging
-      driver: json-file
-      options:
-        max-size: 20m
-        max-file: "5"
+      driver: journald
     restart: unless-stopped
 
   certbot:
