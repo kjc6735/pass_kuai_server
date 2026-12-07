@@ -3,6 +3,7 @@ import * as Joi from 'joi';
 import { DEV_JWT_SECRET } from '../constants/auth';
 import { Env, EnvKey, NodeEnv } from '../constants/env';
 import { DEFAULT_LIMITS } from '../constants/limits';
+import { NO_MIN_VERSION, PLAY_STORE_URL } from '../constants/app-version';
 import {
   ANTHROPIC_DEFAULT_MAX_RETRIES,
   ANTHROPIC_DEFAULT_TIMEOUT_MS,
@@ -42,6 +43,11 @@ export interface EnvConfig {
 
   TERMS_URL?: string;
   PRIVACY_URL?: string;
+
+  APP_MIN_VERSION_IOS: string;
+  APP_MIN_VERSION_ANDROID: string;
+  APP_STORE_URL_IOS?: string;
+  APP_STORE_URL_ANDROID: string;
 }
 
 export type AppConfigService = ConfigService<EnvConfig, true>;
@@ -50,6 +56,10 @@ const BLANK = Joi.string().pattern(/^\s*$/).allow('');
 const str = () => Joi.string().trim().empty(BLANK);
 const num = () => Joi.number().min(0).empty(BLANK);
 const int = () => num().integer();
+const version = () =>
+  str()
+    .pattern(/^\d+\.\d+\.\d+$/)
+    .default(NO_MIN_VERSION);
 const requiredInProduction = <T extends Joi.Schema>(schema: T) =>
   schema.when(Env.NODE_ENV, {
     is: NodeEnv.PRODUCTION,
@@ -108,6 +118,13 @@ const rules: Record<EnvKey, Joi.Schema> = {
 
   [Env.TERMS_URL]: str().uri({ scheme: ['https', 'http'] }),
   [Env.PRIVACY_URL]: str().uri({ scheme: ['https', 'http'] }),
+
+  [Env.APP_MIN_VERSION_IOS]: version(),
+  [Env.APP_MIN_VERSION_ANDROID]: version(),
+  [Env.APP_STORE_URL_IOS]: str().uri({ scheme: ['https', 'itms-apps'] }),
+  [Env.APP_STORE_URL_ANDROID]: str()
+    .uri({ scheme: ['https', 'market'] })
+    .default(PLAY_STORE_URL),
 };
 
 export const envSchema = Joi.object<EnvConfig>(rules).unknown(true);

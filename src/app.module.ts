@@ -12,6 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import type { RequestWithUser } from './common/request-with-user';
 import { DatabaseModule } from './database/database.module';
 import { THROTTLE_DEFAULT, THROTTLE_TTL_MS } from './constants/auth';
+import { AppVersionController } from './app-version/app-version.controller';
 import { HealthController } from './health/health.controller';
 import { LlmModule } from './llm/llm.module';
 import { MetricsModule } from './metrics/metrics.module';
@@ -24,7 +25,7 @@ import { validateEnv, type EnvConfig } from './config/env.schema';
 import { Env, NodeEnv } from './constants/env';
 
 @Module({
-  controllers: [HealthController],
+  controllers: [HealthController, AppVersionController],
   providers: [
     { provide: APP_GUARD, useExisting: AuthGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
