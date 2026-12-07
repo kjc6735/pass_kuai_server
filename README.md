@@ -32,6 +32,7 @@
 | 발음 연습 | `POST /stt/transcribe` | `src/stt` |
 | 단어장 | `GET·POST /vocab/words`, `DELETE /vocab/words/{id}`, 문장도 같음(`/vocab/sentences`) | `src/vocab` |
 | 복습 | `GET /me/review/summary`, `GET /me/review/due`, `POST /me/review/logs`, `PUT·DELETE /me/review/{mode}/{itemId}/suspend` | `src/review` |
+| 앱 버전 | `GET /app/version`. 토큰 없이 열림. 플랫폼별 최소 버전(`APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID`, 비우면 `0.0.0`)와 스토어 주소(`APP_STORE_URL_IOS`, `APP_STORE_URL_ANDROID`). 앱은 이보다 낮으면 업데이트 화면만 보여 줌 | `src/app-version` |
 | 운영 | `GET /health`, `GET /metrics`(Prometheus) | `src/health`, `src/metrics` |
 
 공통으로 쓰는 것:

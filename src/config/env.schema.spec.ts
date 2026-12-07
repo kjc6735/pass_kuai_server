@@ -24,6 +24,16 @@ describe('validateEnv', () => {
     });
   });
 
+  it('앱 최소 버전은 x.y.z만 받고 비우면 0.0.0이다', () => {
+    expect(validateEnv({}).APP_MIN_VERSION_IOS).toBe('0.0.0');
+    expect(
+      validateEnv({ APP_MIN_VERSION_ANDROID: '1.0.1' }).APP_MIN_VERSION_ANDROID,
+    ).toBe('1.0.1');
+    expect(() => validateEnv({ APP_MIN_VERSION_IOS: '1.0' })).toThrow(
+      'APP_MIN_VERSION_IOS',
+    );
+  });
+
   it('로그 수준은 pino 수준 이름만 받는다', () => {
     expect(validateEnv({ LOG_LEVEL: 'debug' }).LOG_LEVEL).toBe('debug');
     expect(() => validateEnv({ LOG_LEVEL: 'verbose' })).toThrow('LOG_LEVEL');
